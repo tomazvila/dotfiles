@@ -81,6 +81,12 @@ in
       set -g extended-keys always
       set -g extended-keys-format csi-u
 
+      # Let apps inside tmux (Claude Code /copy, nvim) set the clipboard
+      # with OSC 52. tmux sends it to the outer terminal, also over SSH and
+      # through nested tmux, so it arrives on the Mac clipboard.
+      set -g set-clipboard on
+      set -g allow-passthrough on
+
       # Split panes with | and - (preserve current path)
       bind | split-window -h -c "#{pane_current_path}"
       bind - split-window -v -c "#{pane_current_path}"
