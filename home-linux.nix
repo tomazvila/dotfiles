@@ -1,12 +1,17 @@
 # Standalone home-manager config for the homelab server (deploy@homelab).
 # Apply with: home-manager switch --flake ~/dotfiles#deploy
-{ ... }: {
+{ pkgs, ... }: {
   imports = [
     ./common.nix
   ];
 
   home.username = "deploy";
   home.homeDirectory = "/home/deploy";
+
+  # Server-only packages (the mac gets GUI apps from Homebrew instead)
+  home.packages = [
+    (import ./pkgs/antigravity-cli.nix { inherit pkgs; })
+  ];
 
   # Server-specific SSH hosts (previously hand-managed in ~/.ssh/config):
   # read-only GitHub deploy key + Hetzner Storage Box for restic
