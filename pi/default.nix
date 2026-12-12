@@ -12,7 +12,9 @@ let
   # Self-hosted LLM gateway on the Mac. The Mac calls it on loopback; other
   # hosts reach it over WireGuard via the llm-proxy on the homelab server
   # (10.8.0.1:8081 -> Mac 10.8.0.3:8080). The gateway runs one model at a time
-  # and swaps on demand, so every model below stays selectable.
+  # and swaps on demand, so every model below stays selectable. A swap to a
+  # model on the R9700 takes 5 to 10 minutes, and the admin lock of the
+  # gateway refuses a request for a different model (HTTP 409).
   piModels = {
     providers.mac = {
       baseUrl =
@@ -25,24 +27,114 @@ let
         supportsReasoningEffort = false;
       };
       models = [
+        # The four models on the Radeon R9700 eGPU (llm4 engine, since
+        # 2026-12-12). contextWindow and maxTokens are the values of the
+        # gateway (GET /v1/models: context_length, max_output_tokens). The
+        # gateway takes reasoning_effort and changes it to the variables of
+        # the chat template of each model; "none" turns the reasoning off. A
+        # thinking level with the value null is one that the chat template of
+        # the model does not have. The engine reads text only.
         {
-          # Qwen3.8-Flash-Next MoE, MLX 4-bit, served by Slotstream behind the
-          # gateway (experts stream from SSD). The default model. It takes
-          # reasoning_effort, so pi's thinking level applies. A full 262144-token
-          # prompt reads in about 2 h; follow-up turns read only what is new.
-          id = "qwen-flash-next";
-          name = "Qwen3.8-Flash-Next (self-hosted)";
+          # Qwen4-35B-A3B abliterated, UD-Q4_K_XL. The default model of the
+          # gateway: it is in memory after a gateway start. Template levels:
+          # low, high, xhigh.
+          id = "qwen4";
+          name = "Qwen4 35B-A3B abliterated, 524k (self-hosted)";
           reasoning = true;
           compat.supportsReasoningEffort = true;
           thinkingLevelMap = {
+            off = "none";
             minimal = null;
-            xhigh = null;
+            low = "low";
+            medium = null;
+            high = "high";
+            xhigh = "xhigh";
             max = null;
+          };
+          input = [ "text" ];
+          contextWindow = 524288;
+          maxTokens = 32768;
+        }
+        {
+          # Qwen3.8-27B Ultimate Heretic Uncensored, i1-Q4_K_M (dense).
+          # Template levels: low, medium, xhigh.
+          id = "qwen38-27b";
+          name = "Qwen3.8 27B Heretic, 262k (self-hosted)";
+          reasoning = true;
+          compat.supportsReasoningEffort = true;
+          thinkingLevelMap = {
+            off = "none";
+            minimal = null;
+            low = "low";
+            medium = "medium";
+            high = null;
+            xhigh = "xhigh";
+            max = null;
+          };
+          input = [ "text" ];
+          contextWindow = 262144;
+          maxTokens = 32768;
+        }
+        {
+          # Inkling-2-Mini Heretic, NVFP4. Template levels: minimal, low,
+          # medium, high, xhigh.
+          id = "inkling2";
+          name = "Inkling 2 Mini Heretic, 262k (self-hosted)";
+          reasoning = true;
+          compat.supportsReasoningEffort = true;
+          thinkingLevelMap = {
+            off = "none";
+            minimal = "minimal";
+            low = "low";
+            medium = "medium";
+            high = "high";
+            xhigh = "xhigh";
+            max = null;
+          };
+          input = [ "text" ];
+          contextWindow = 262144;
+          maxTokens = 32768;
+        }
+        {
+          # Qwen3.8-Flash-Next MoE, Q2_0, SC117 abliterated, on the llm4 split
+          # engine (R9700 VRAM + Mac CPU experts). Template levels: low,
+          # medium, xhigh.
+          id = "qwen-flash-next";
+          name = "Qwen3.8-Flash-Next, split engine, 65k (self-hosted)";
+          reasoning = true;
+          compat.supportsReasoningEffort = true;
+          thinkingLevelMap = {
+            off = "none";
+            minimal = null;
+            low = "low";
+            medium = "medium";
+            high = null;
+            xhigh = "xhigh";
+            max = null;
+          };
+          input = [ "text" ];
+          contextWindow = 65536;
+          maxTokens = 32768;
+        }
+        {
+          # The same Flash-Next model on Splash, on the Mac alone (no eGPU).
+          # The fallback when the R9700 is not available. It takes
+          # reasoning_effort (none, minimal, low, medium, high, xhigh, max).
+          id = "qwen-flash-next-splash";
+          name = "Qwen3.8-Flash-Next, Splash fallback, 262k (self-hosted)";
+          reasoning = true;
+          compat.supportsReasoningEffort = true;
+          thinkingLevelMap = {
+            off = "none";
+            xhigh = "xhigh";
+            max = "max";
           };
           input = [ "text" "image" ];
           contextWindow = 262144;
           maxTokens = 8192;
         }
+        # The models below are MLX models of before 2026-12-12. The gateway
+        # does not list them, but it loads one when a request names it.
         {
           # Ornith-1.5-35B-A3B MoE, MLX 6-bit. A reasoning model: each turn
           # opens with a <think> block. The Mac gateway allows 97535 tokens
